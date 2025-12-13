@@ -57,6 +57,28 @@ impl Database {
             .map(|mut docs| docs.pop())
     }
 
+    pub async fn get_seat_assignment_by_seat(
+        &self,
+        transaction_id: &str,
+        seat_number: i32,
+    ) -> Result<Option<StudentSeatAssignment>, String> {
+        self.db
+            .fluent()
+            .select()
+            .from("student_seat_assignments")
+            .filter(|q| {
+                q.for_all([
+                    q.field("transaction_id").eq(transaction_id),
+                    q.field("seat_number").eq(seat_number),
+                ])
+            })
+            .obj()
+            .query()
+            .await
+            .map_err(|e| format!("Failed to fetch seat assignment by seat: {}", e))
+            .map(|mut docs| docs.pop())
+    }
+
     pub async fn update_submission_status(
         &self,
         assignment_id: &str,
@@ -97,6 +119,23 @@ impl Database {
             .await
             .map(|_| ())
             .map_err(|e| format!("Failed to finalize submission: {}", e))
+    }
+
+    pub async fn update_seat_number(
+        &self,
+        assignment_id: &str,
+        new_seat_number: i32,
+    ) -> Result<(), String> {
+        self.db
+            .fluent()
+            .update()
+            .in_col("student_seat_assignments")
+            .document_id(assignment_id)
+            .object(&serde_json::json!({ "seat_number": new_seat_number }))
+            .execute::<Value>()
+            .await
+            .map(|_| ())
+            .map_err(|e| format!("Failed to update seat number: {}", e))
     }
 
     pub async fn create_batch_seat_assignments(

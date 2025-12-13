@@ -1,18 +1,19 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import './index.css';
-import App from './App';
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { HashRouter } from "react-router-dom";
+import App from "./App";
+import "./index.css";
+import { AuthProvider } from './context/AuthContext';
 
-const container = document.getElementById('root');
+const container = document.getElementById("root")!;
+const root = createRoot(container);
 
-if (!container) {
-  throw new Error('Root container missing in index.html');
-}
-
-const root = ReactDOM.createRoot(container);
 root.render(
   <React.StrictMode>
-    <App />
+    <AuthProvider>
+      <HashRouter>
+        <App />
+      </HashRouter>
+    </AuthProvider>
   </React.StrictMode>
 );
-

@@ -1,6 +1,8 @@
 // data structures
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::fmt;
+use std::str::FromStr;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ExamTransaction {
@@ -18,6 +20,7 @@ pub struct ExamTransaction {
     pub duration_hours: f32,
     pub status: TransactionStatus,
     pub case_file_url: Option<String>, // Exam case file storage URL
+    pub case_file_name: Option<String>,
     pub case_file_uploaded_by: Option<String>,
     pub case_file_uploaded_at: Option<DateTime<Utc>>,
     pub is_verified: bool,
@@ -134,6 +137,8 @@ pub struct UserInternal {
     pub created_at: DateTime<Utc>,
     pub credits: Option<i32>,
     pub synced_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub assistant_scopes: Vec<AssistantScope>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -146,6 +151,68 @@ pub enum UserRole {
     SubjectDevelopment,
     #[serde(rename = "exam_coordinator")]
     ExamCoordinator,
+}
+
+impl UserRole {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            UserRole::Student => "student",
+            UserRole::Assistant => "assistant",
+            UserRole::SubjectDevelopment => "subject_development",
+            UserRole::ExamCoordinator => "exam_coordinator",
+        }
+    }
+}
+
+impl FromStr for UserRole {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "student" => Ok(UserRole::Student),
+            "assistant" => Ok(UserRole::Assistant),
+            "subject_development" | "subjectdevelopment" => Ok(UserRole::SubjectDevelopment),
+            "exam_coordinator" | "examcoordinator" => Ok(UserRole::ExamCoordinator),
+            other => Err(format!("Unknown user role: {}", other)),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum AssistantScope {
+    Proctor,
+    SubjectDevelopment,
+    ExamCoordinator,
+}
+
+impl AssistantScope {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AssistantScope::Proctor => "proctor",
+            AssistantScope::SubjectDevelopment => "subject_development",
+            AssistantScope::ExamCoordinator => "exam_coordinator",
+        }
+    }
+}
+
+impl fmt::Display for AssistantScope {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.as_str())
+    }
+}
+
+impl FromStr for AssistantScope {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "proctor" => Ok(AssistantScope::Proctor),
+            "subject_development" | "subjectdevelopment" => Ok(AssistantScope::SubjectDevelopment),
+            "exam_coordinator" | "examcoordinator" => Ok(AssistantScope::ExamCoordinator),
+            other => Err(format!("Unknown assistant scope: {}", other)),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -213,10 +280,6 @@ pub struct StudentWithDetails {
     pub user_info: UserPublic,
 }
 
-// ========================================================================
-// UI Response Models (for frontend display)
-// ========================================================================
-
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct UserPublic {
     pub id: String,
@@ -229,6 +292,8 @@ pub struct UserPublic {
     pub bn_number: String,
     pub last_login: Option<DateTime<Utc>>,
     pub credits: Option<i32>,
+    #[serde(default)]
+    pub assistant_scopes: Vec<AssistantScope>,
 }
 
 impl From<&UserInternal> for UserPublic {
@@ -244,6 +309,7 @@ impl From<&UserInternal> for UserPublic {
             bn_number: user.bn_number.clone(),
             last_login: user.last_login,
             credits: user.credits,
+            assistant_scopes: user.assistant_scopes.clone(),
         }
     }
 }
@@ -261,6 +327,7 @@ impl From<UserInternal> for UserPublic {
             bn_number: user.bn_number,
             last_login: user.last_login,
             credits: user.credits,
+            assistant_scopes: user.assistant_scopes,
         }
     }
 }
@@ -389,10 +456,6 @@ pub struct ReportFilterInput {
     pub proctor_keyword: Option<String>,
 }
 
-// ========================================================================
-// API Response Models (GraphQL API - these match API schema exactly)
-// ========================================================================
-
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ApiUser {
     pub bn_number: String,
@@ -427,6 +490,13 @@ pub struct ApiRoom {
 
 impl ApiUser {
     pub fn to_internal_user(&self) -> UserInternal {
+        let role = match self.role.as_deref().unwrap_or("Student") {
+            "Student" => UserRole::Student,
+            "Assistant" => UserRole::Assistant,
+            "SubjectDevelopment" => UserRole::SubjectDevelopment,
+            "ExamCoordinator" => UserRole::ExamCoordinator,
+            _ => UserRole::Student,
+        };
         UserInternal {
             id: self.bn_number.clone(),
             name: self.name.clone(),
@@ -437,13 +507,7 @@ impl ApiUser {
             generation: None,
             nim: self.nim.clone(),
             major: self.major.clone(),
-            role: match self.role.as_deref().unwrap_or("Student") {
-                "Student" => UserRole::Student,
-                "Assistant" => UserRole::Assistant,
-                "SubjectDevelopment" => UserRole::SubjectDevelopment,
-                "ExamCoordinator" => UserRole::ExamCoordinator,
-                _ => UserRole::Student,
-            },
+            role: role.clone(),
             bn_number: self.bn_number.clone(),
             password_hash: String::new(),
             password_salt: String::new(),
@@ -451,6 +515,11 @@ impl ApiUser {
             created_at: Utc::now(),
             credits: None,
             synced_at: Some(Utc::now()),
+            assistant_scopes: if role == UserRole::Assistant {
+                vec![AssistantScope::Proctor]
+            } else {
+                Vec::new()
+            },
         }
     }
 }

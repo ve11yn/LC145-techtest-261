@@ -210,5 +210,5 @@ impl CacheTTL {
     pub const USER_DATA: usize = 1800;
     pub const TRANSACTION_DATA: usize = 600;
     pub const SCHEDULE_DATA: usize = 900;
-    // pub const QUICK_CACHE: usize = 300;
+    pub const QUICK_CACHE: usize = 300;
 }

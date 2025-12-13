@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 use crate::auth::hash_password;
 use crate::db::Database;
 use crate::models::{
-    ApiEnrollment, ApiRoom, ApiSubject, ApiUser, Enrollment, Room, Subject, UserInternal,
-    UserPublic, UserRole,
+    ApiEnrollment, ApiRoom, ApiSubject, ApiUser, AssistantScope, Enrollment, Room, Subject,
+    UserInternal, UserPublic, UserRole,
 };
 use crate::DB;
 
@@ -93,9 +93,8 @@ pub async fn sync_reference_data() -> Result<Value, String> {
 pub async fn ensure_reference_data_seeded() -> Result<(), String> {
     let db = get_db_instance().await?;
 
-    if !db.collection_has_documents("users").await? {
-        sync_users_internal(&db).await?;
-    }
+    // Always sync users to ensure we backfill new assistant scope fields
+    sync_users_internal(&db).await?;
 
     if !db.collection_has_documents("subjects").await? {
         sync_subjects_internal(&db).await?;
@@ -120,36 +119,78 @@ pub async fn get_all_users() -> Result<Value, String> {
     serde_json::to_value(user_public).map_err(|e| format!("Failed to serialize users: {}", e))
 }
 
+const DEFAULT_EXAM_COORDINATORS: &[&str] = &["JB20-1"];
+
+fn default_scopes_for_user(role: &UserRole, bn_number: &str) -> Vec<AssistantScope> {
+    let mut scopes = Vec::new();
+    if matches!(role, UserRole::Assistant) {
+        scopes.push(AssistantScope::Proctor);
+    }
+
+    if DEFAULT_EXAM_COORDINATORS
+        .iter()
+        .any(|id| id.eq_ignore_ascii_case(bn_number))
+    {
+        if !scopes.contains(&AssistantScope::ExamCoordinator) {
+            scopes.push(AssistantScope::ExamCoordinator);
+        }
+    }
+
+    scopes
+}
+
+fn ensure_required_scopes(user: &mut UserInternal) {
+    if matches!(user.role, UserRole::Assistant)
+        && !user.assistant_scopes.contains(&AssistantScope::Proctor)
+    {
+        user.assistant_scopes.push(AssistantScope::Proctor);
+    }
+
+    if DEFAULT_EXAM_COORDINATORS
+        .iter()
+        .any(|id| id.eq_ignore_ascii_case(&user.bn_number))
+        && !user
+            .assistant_scopes
+            .contains(&AssistantScope::ExamCoordinator)
+    {
+        user.assistant_scopes.push(AssistantScope::ExamCoordinator);
+    }
+}
+
 async fn sync_users_internal(db: &Database) -> Result<usize, String> {
     let payload: UsersData = fetch_graphql(USERS_QUERY).await?;
     let mut count = 0;
 
     for api_user in payload.users {
         let existing = db.get_user_by_bn_number(&api_user.bn_number).await?;
-        let (password_hash, password_salt) = match existing {
-            Some(ref record) => (record.password_hash.clone(), record.password_salt.clone()),
-            None => hash_password(&api_user.bn_number)?,
-        };
+        let mapped_role = map_role(api_user.role.as_deref());
 
-        let mut user_record = existing.unwrap_or(UserInternal {
-            id: api_user.bn_number.clone(),
-            name: api_user.name.clone(),
-            initial: api_user
-                .initial
-                .as_ref()
-                .map(|value| value.trim().to_ascii_uppercase()),
-            generation: None,
-            nim: api_user.nim.clone(),
-            major: api_user.major.clone(),
-            role: map_role(api_user.role.as_deref()),
-            bn_number: api_user.bn_number.clone(),
-            password_hash,
-            password_salt,
-            last_login: None,
-            created_at: Utc::now(),
-            credits: None,
-            synced_at: None,
-        });
+        let mut user_record = match existing {
+            Some(record) => record,
+            None => {
+                let (password_hash, password_salt) = hash_password(&api_user.bn_number)?;
+                UserInternal {
+                    id: api_user.bn_number.clone(),
+                    name: api_user.name.clone(),
+                    initial: api_user
+                        .initial
+                        .as_ref()
+                        .map(|value| value.trim().to_ascii_uppercase()),
+                    generation: None,
+                    nim: api_user.nim.clone(),
+                    major: api_user.major.clone(),
+                    role: mapped_role.clone(),
+                    bn_number: api_user.bn_number.clone(),
+                    password_hash,
+                    password_salt,
+                    last_login: None,
+                    created_at: Utc::now(),
+                    credits: None,
+                    synced_at: None,
+                    assistant_scopes: default_scopes_for_user(&mapped_role, &api_user.bn_number),
+                }
+            }
+        };
 
         let sync_time = Utc::now();
         user_record.name = api_user.name.clone();
@@ -159,9 +200,10 @@ async fn sync_users_internal(db: &Database) -> Result<usize, String> {
             .map(|value| value.trim().to_ascii_uppercase());
         user_record.nim = api_user.nim.clone();
         user_record.major = api_user.major.clone();
-        user_record.role = map_role(api_user.role.as_deref());
+        user_record.role = mapped_role.clone();
         user_record.bn_number = api_user.bn_number.clone();
         user_record.synced_at = Some(sync_time);
+        ensure_required_scopes(&mut user_record);
 
         db.upsert_user(&user_record).await?;
         count += 1;

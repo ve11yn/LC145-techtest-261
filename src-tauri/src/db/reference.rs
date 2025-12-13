@@ -1,6 +1,6 @@
 use super::Database;
-use crate::models::{Enrollment, Room, Subject, UserInternal};
-use serde_json::Value;
+use crate::models::{AssistantScope, Enrollment, Room, Subject, UserInternal, UserRole};
+use serde_json::{json, Value};
 
 // USERS
 impl Database {
@@ -88,6 +88,43 @@ impl Database {
             .await
             .map(|_| ())
             .map_err(|e| format!("Failed to update user password: {}", e))
+    }
+
+    pub async fn update_user_role(&self, user_id: &str, role: &UserRole) -> Result<(), String> {
+        self.db
+            .fluent()
+            .update()
+            .fields(["role"])
+            .in_col("users")
+            .document_id(user_id)
+            .object(&serde_json::json!({ "role": role }))
+            .execute::<Value>()
+            .await
+            .map(|_| ())
+            .map_err(|e| format!("Failed to update user role: {}", e))
+    }
+
+    pub async fn update_assistant_scopes(
+        &self,
+        user_id: &str,
+        scopes: &[AssistantScope],
+    ) -> Result<(), String> {
+        let scope_values: Vec<String> = scopes
+            .iter()
+            .map(|scope| scope.as_str().to_string())
+            .collect();
+
+        self.db
+            .fluent()
+            .update()
+            .fields(["assistant_scopes"])
+            .in_col("users")
+            .document_id(user_id)
+            .object(&json!({ "assistant_scopes": scope_values }))
+            .execute::<Value>()
+            .await
+            .map(|_| ())
+            .map_err(|e| format!("Failed to update assistant scopes: {}", e))
     }
 
     pub async fn upsert_user(&self, user: &UserInternal) -> Result<(), String> {

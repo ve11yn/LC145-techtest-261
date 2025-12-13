@@ -66,6 +66,97 @@ impl Database {
             .map_err(|e| format!("Failed to update transaction status: {}", e))
     }
 
+    pub async fn update_transaction_proctor(
+        &self,
+        transaction_id: &str,
+        assistant_id: &str,
+        assistant_name: Option<&str>,
+    ) -> Result<(), String> {
+        self.db
+            .fluent()
+            .update()
+            .fields([
+                "proctoring_assistant_id",
+                "proctoring_assistant_name",
+                "updated_at",
+            ])
+            .in_col("exam_transactions")
+            .document_id(transaction_id)
+            .object(&serde_json::json!({
+                "proctoring_assistant_id": assistant_id,
+                "proctoring_assistant_name": assistant_name,
+                "updated_at": Utc::now()
+            }))
+            .execute::<Value>()
+            .await
+            .map(|_| ())
+            .map_err(|e| format!("Failed to update transaction proctor: {}", e))
+    }
+
+    pub async fn update_transaction_case_file(
+        &self,
+        transaction_id: &str,
+        case_file_url: Option<String>,
+        case_file_name: Option<String>,
+        uploaded_by: Option<String>,
+    ) -> Result<(), String> {
+        let timestamp = Utc::now();
+        let mut data = serde_json::json!({
+            "updated_at": timestamp,
+        });
+
+        match case_file_url {
+            Some(url) => {
+                data["case_file_url"] = Value::String(url);
+                data["case_file_name"] = case_file_name.map(Value::String).unwrap_or(Value::Null);
+                data["case_file_uploaded_by"] =
+                    uploaded_by.map(Value::String).unwrap_or(Value::Null);
+                data["case_file_uploaded_at"] = serde_json::json!(timestamp);
+            }
+            None => {
+                data["case_file_url"] = Value::Null;
+                data["case_file_name"] = Value::Null;
+                data["case_file_uploaded_by"] = Value::Null;
+                data["case_file_uploaded_at"] = Value::Null;
+            }
+        }
+
+        self.db
+            .fluent()
+            .update()
+            .in_col("exam_transactions")
+            .document_id(transaction_id)
+            .object(&data)
+            .execute::<Value>()
+            .await
+            .map(|_| ())
+            .map_err(|e| format!("Failed to update case file: {}", e))
+    }
+
+    pub async fn verify_transaction(
+        &self,
+        transaction_id: &str,
+        verified_by: &str,
+    ) -> Result<(), String> {
+        let timestamp = Utc::now();
+        self.db
+            .fluent()
+            .update()
+            .fields(["is_verified", "verified_by", "verified_at", "updated_at"])
+            .in_col("exam_transactions")
+            .document_id(transaction_id)
+            .object(&serde_json::json!({
+                "is_verified": true,
+                "verified_by": verified_by,
+                "verified_at": timestamp,
+                "updated_at": timestamp,
+            }))
+            .execute::<Value>()
+            .await
+            .map(|_| ())
+            .map_err(|e| format!("Failed to verify transaction: {}", e))
+    }
+
     pub async fn delete_exam_transaction(&self, transaction_id: &str) -> Result<(), String> {
         self.db
             .fluent()
