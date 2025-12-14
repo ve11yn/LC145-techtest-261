@@ -68,6 +68,7 @@ pub fn run() {
             api::user_api::fetch_student_by_class_and_subject_code,
             api::user_api::update_assistant_scopes,
             api::user_api::update_user_role,
+            api::classroom_api::get_classroom_reference_data,
             api::room_api::fetch_rooms,
             api::room_api::fetch_room_by_number,
             api::room_api::fetch_room_by_capacity,

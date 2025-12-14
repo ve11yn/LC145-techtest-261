@@ -18,6 +18,7 @@ import {
   submitStudentAnswer,
   uploadTransactionCaseFile,
   verifyTransaction,
+  fetchUserByNim,
 } from '../../api/tauriClient';
 
 const MAX_EXTENSION_MINUTES = 20;
@@ -82,6 +83,7 @@ export default function TransactionDetailPage(): ReactElement {
   const [noteForm, setNoteForm] = useState({ note: '', submitting: false });
   const [caseUploading, setCaseUploading] = useState(false);
   const [verifyLoading, setVerifyLoading] = useState(false);
+  const [studentMajors, setStudentMajors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!initializing && (!session || !TRANSACTION_ALLOWED_ROLES.includes(session.user.role))) {
@@ -113,6 +115,33 @@ export default function TransactionDetailPage(): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.user.id, transactionId]);
 
+  useEffect(() => {
+    if (!detail) {
+      setStudentMajors({});
+      return;
+    }
+    const uniqueNims = Array.from(new Set(detail.students.map(student => student.student_nim)));
+    let cancelled = false;
+    Promise.all(
+      uniqueNims.map(async nim => {
+        try {
+          const user = await fetchUserByNim(nim);
+          return [nim, user?.major ?? 'Unknown'];
+        } catch (err) {
+          console.error('Failed to fetch student major', err);
+          return [nim, 'Unknown'];
+        }
+      }),
+    ).then(entries => {
+      if (!cancelled) {
+        setStudentMajors(Object.fromEntries(entries));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail]);
+
   const sortedNotes = useMemo(() => {
     if (!detail) {
       return [];
@@ -136,12 +165,12 @@ export default function TransactionDetailPage(): ReactElement {
     return { allowed, message };
   }, [detail]);
 
-  const seatList = useMemo(() => {
+  const classGroups = useMemo(() => {
     if (!detail) {
       return [];
     }
-    return [...detail.students].sort((a, b) => a.seat_number - b.seat_number);
-  }, [detail]);
+    return groupStudentsByClass(detail.students, detail.transaction.assigned_classes, studentMajors);
+  }, [detail, studentMajors]);
 
   const userRole = session?.user.role;
   const isAssistant = userRole === 'assistant';
@@ -361,7 +390,7 @@ export default function TransactionDetailPage(): ReactElement {
     try {
       setVerifyLoading(true);
       await verifyTransaction(transactionId!);
-      setFeedback({ type: 'success', message: 'Transaction verified.' });
+      setFeedback({ type: 'success', message: 'Exam verified.' });
       fetchDetails();
     } catch (err) {
       setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Failed to verify transaction.' });
@@ -394,7 +423,7 @@ export default function TransactionDetailPage(): ReactElement {
           </div>
         )}
 
-        {loading && <p className="mt-6 text-white/70">Loading transaction...</p>}
+        {loading && <p className="mt-6 text-white/70">Loading exam...</p>}
         {error && !loading && <p className="mt-6 text-rose-300">{error}</p>}
 
         {!loading && !error && detail && (
@@ -403,7 +432,7 @@ export default function TransactionDetailPage(): ReactElement {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <p className="text-sm uppercase tracking-wide text-white/60">{detail.transaction.subject_code}</p>
-                  <h1 className="text-2xl font-semibold text-white">{detail.transaction.subject_name ?? 'Subject'}</h1>
+                  <h1 className="text-2xl font-semibold text-white">Exam Detail – {detail.transaction.subject_name ?? 'Subject'}</h1>
                   <p className="text-sm text-white/70">Classes: {detail.transaction.assigned_classes.join(', ')}</p>
                 </div>
                 <span className={`rounded-full border px-4 py-2 text-sm font-semibold ${statusBadge(detail.transaction.status)}`}>
@@ -424,7 +453,7 @@ export default function TransactionDetailPage(): ReactElement {
             <section className="rounded-3xl border border-white/10 bg-white/5 p-6">
               <header className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-semibold text-white">Case File</h2>
+                  <h2 className="text-lg font-semibold text-white">Exam Case File</h2>
                   <p className="text-sm text-white/70">
                     {detail.transaction.case_file_name ? `Last upload: ${detail.transaction.case_file_name}` : 'No case file uploaded yet.'}
                   </p>
@@ -446,7 +475,7 @@ export default function TransactionDetailPage(): ReactElement {
                     onClick={() => downloadFile(detail.transaction.case_file_url!, detail.transaction.case_file_name ?? 'case.zip')}
                     className="rounded-full border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Download
+                    Download Case
                   </button>
                 </div>
               </header>
@@ -471,23 +500,42 @@ export default function TransactionDetailPage(): ReactElement {
               </div>
               {activeTab === 'seat' ? (
                 <div className="px-6 py-6">
-                  <p className="text-sm text-white/70">Tap a student to request a seat change while the transaction is ongoing.</p>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                    {seatList.map(student => (
-                      <button
-                        key={student.student_nim}
-                        type="button"
-                        onClick={() => handleSeatModalOpen(student)}
-                        disabled={!canModifyStudents || !isOngoing}
-                        className={`rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-left transition ${
-                          canModifyStudents && isOngoing ? 'hover:bg-white/5' : 'cursor-default'
-                        }`}
-                      >
-                        <p className="text-xs uppercase tracking-wide text-white/60">Seat {student.seat_number}</p>
-                        <p className="text-base font-semibold text-white">{student.student_name}</p>
-                        <p className="text-sm text-white/70">{student.student_nim}</p>
-                        <p className="mt-1 text-xs text-white/60">{student.submission_status}</p>
-                      </button>
+                  <p className="text-sm text-white/70">
+                    Seat mapping groups students into classes with a maximum of 45 seats. Students whose NIM begins with
+                    27 and share the same major are automatically grouped into the same class.
+                  </p>
+                  <div className="mt-4 space-y-4">
+                    {classGroups.length === 0 && (
+                      <p className="text-sm text-white/60">No seat assignments available.</p>
+                    )}
+                    {classGroups.map(group => (
+                      <div key={group.className} className="rounded-2xl border border-white/10 bg-slate-900/40 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-white">Class {group.className}</p>
+                            <p className="text-xs text-white/60">{group.students.length} students • capacity 45</p>
+                          </div>
+                        </div>
+                        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                          {group.students.map(student => (
+                            <button
+                              key={student.student_nim}
+                              type="button"
+                              onClick={() => handleSeatModalOpen(student)}
+                              disabled={!canModifyStudents || !isOngoing}
+                              className={`rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-left transition ${
+                                canModifyStudents && isOngoing ? 'hover:bg-white/5' : 'cursor-default'
+                              }`}
+                            >
+                              <p className="text-xs uppercase tracking-wide text-white/60">Seat {student.seat_number}</p>
+                              <p className="text-base font-semibold text-white">{student.student_name}</p>
+                              <p className="text-sm text-white/70">{student.student_nim}</p>
+                              <p className="text-xs text-white/60">Major: {studentMajors[student.student_nim] ?? 'Unknown'}</p>
+                              <p className="mt-1 text-xs text-white/60">{student.submission_status}</p>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -499,6 +547,7 @@ export default function TransactionDetailPage(): ReactElement {
                         <tr>
                           <th className="px-3 py-3">No.</th>
                           <th className="px-3 py-3">Student</th>
+                          <th className="px-3 py-3">Major</th>
                           <th className="px-3 py-3">Seat</th>
                           <th className="px-3 py-3">Submission</th>
                           <th className="px-3 py-3">Time Extension</th>
@@ -650,7 +699,7 @@ export default function TransactionDetailPage(): ReactElement {
                         onClick={handleVerify}
                         className="rounded-full border border-white/30 px-6 py-2 text-sm font-semibold text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        {detail.transaction.is_verified ? 'Already Verified' : verifyLoading ? 'Verifying...' : 'Verify Transaction'}
+                        {detail.transaction.is_verified ? 'Already Verified' : verifyLoading ? 'Verifying...' : 'Verify Exam'}
                       </button>
                       <p className="text-xs text-white/60">Verification window: {withinVerifyWindow.message}</p>
                     </div>
@@ -835,6 +884,61 @@ function InfoCard({ label, value }: { label: string; value: string }): ReactElem
       <p className="mt-1 text-lg font-semibold text-white">{value}</p>
     </div>
   );
+}
+
+type ClassGroup = { className: string; students: StudentDetailRow[] };
+
+function groupStudentsByClass(
+  students: StudentDetailRow[],
+  classCodes: string[] | undefined,
+  majorsMap: Record<string, string>,
+): ClassGroup[] {
+  if (!students || students.length === 0) {
+    return [];
+  }
+
+  const capacity = 45;
+  const initialCodes = classCodes && classCodes.length > 0
+    ? [...classCodes]
+    : Array.from({ length: Math.max(1, Math.ceil(students.length / capacity)) }, (_, idx) => `Class ${idx + 1}`);
+
+  const buckets: ClassGroup[] = initialCodes.map(code => ({ className: code, students: [] }));
+  const specialMapping = new Map<string, string>();
+  let bucketIndex = 0;
+
+  const getNextBucket = () => {
+    while (bucketIndex < buckets.length && buckets[bucketIndex].students.length >= capacity) {
+      bucketIndex += 1;
+    }
+    if (bucketIndex >= buckets.length) {
+      const nextCode = `Class ${bucketIndex + 1}`;
+      buckets.push({ className: nextCode, students: [] });
+    }
+    return buckets[bucketIndex];
+  };
+
+  const sorted = [...students].sort((a, b) => a.student_nim.localeCompare(b.student_nim));
+  sorted.forEach(student => {
+    const major = majorsMap[student.student_nim] ?? 'Unknown';
+    let bucket: ClassGroup | undefined;
+
+    if (student.student_nim.startsWith('27')) {
+      const mappedCode = specialMapping.get(major);
+      if (mappedCode) {
+        bucket = buckets.find(b => b.className === mappedCode && b.students.length < capacity);
+      }
+      if (!bucket) {
+        bucket = getNextBucket();
+        specialMapping.set(major, bucket.className);
+      }
+    } else {
+      bucket = getNextBucket();
+    }
+
+    bucket.students.push(student);
+  });
+
+  return buckets.filter(bucket => bucket.students.length > 0);
 }
 
 function statusBadge(status: TransactionStatus): string {

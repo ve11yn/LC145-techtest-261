@@ -202,6 +202,9 @@ impl CacheKeys {
     pub fn proctor_schedule(initial: &str) -> String {
         Cache::key(&["proctor", initial, "schedule"])
     }
+    pub fn classroom_reference() -> String {
+        Cache::key(&["classrooms", "reference"])
+    }
 }
 
 pub struct CacheTTL;

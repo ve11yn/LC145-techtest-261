@@ -16,6 +16,7 @@ pub struct ExamTransaction {
     pub time_start: String,            // HH:mm
     pub time_end: String,              // HH:mm
     pub proctoring_assistant_id: String, // API user
+    pub proctoring_assistant_initial: Option<String>,
     pub proctoring_assistant_name: Option<String>,
     pub duration_hours: f32,
     pub status: TransactionStatus,
@@ -26,7 +27,9 @@ pub struct ExamTransaction {
     pub is_verified: bool,
     pub verified_by: Option<String>,
     pub verified_at: Option<DateTime<Utc>>,
+    #[serde(default = "default_timestamp")]
     pub created_at: DateTime<Utc>,
+    #[serde(default = "default_timestamp")]
     pub updated_at: DateTime<Utc>,
 }
 
@@ -123,22 +126,37 @@ pub struct CheatingReport {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct UserInternal {
+    #[serde(default)]
     pub id: String,
+    #[serde(default)]
     pub name: String,
     pub initial: Option<String>,
     pub generation: Option<String>, // For filtering/grouping assistants by generation
     pub nim: Option<String>,
     pub major: Option<String>,
+    #[serde(default = "default_user_role")]
     pub role: UserRole,
+    #[serde(default)]
     pub bn_number: String,
+    #[serde(default)]
     pub password_hash: String,
+    #[serde(default)]
     pub password_salt: String,
     pub last_login: Option<DateTime<Utc>>,
+    #[serde(default = "default_timestamp")]
     pub created_at: DateTime<Utc>,
     pub credits: Option<i32>,
     pub synced_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub assistant_scopes: Vec<AssistantScope>,
+}
+
+fn default_user_role() -> UserRole {
+    UserRole::Assistant
+}
+
+fn default_timestamp() -> DateTime<Utc> {
+    Utc::now()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -421,6 +439,8 @@ pub struct TransactionListItem {
     pub proctor_initial: Option<String>,
     pub proctor_name: Option<String>,
     pub status: TransactionStatus,
+    #[serde(default)]
+    pub assigned_classes: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

@@ -15,11 +15,9 @@ import type {
 } from '../../utils/type';
 import {
   assignProctors,
-  fetchEnrollment,
   fetchRooms,
-  fetchSubjects,
   getAllExamTransactions,
-  getLocalUsers,
+  getClassroomReferenceData,
   getProctorSchedule,
   getTransactionDetails,
   getStudentExamSchedule,
@@ -80,13 +78,14 @@ export default function ExamScheduler(): ReactElement {
       return;
     }
     setLoading(true);
-    Promise.all([getAllExamTransactions(), getLocalUsers(), fetchSubjects(), fetchRooms(), fetchEnrollment()])
-      .then(([txnList, users, subjectList, roomList, enrollmentList]) => {
+    Promise.all([getAllExamTransactions(), fetchRooms(), getClassroomReferenceData()])
+      .then(([txnList, roomList, snapshot]) => {
+        const allUsers = snapshot.users ?? [];
         setTransactions(txnList ?? []);
-        setAssistants((users ?? []).filter(user => user.role === 'assistant'));
-        setSubjects(subjectList ?? []);
+        setAssistants(allUsers.filter(user => user.role === 'assistant'));
+        setSubjects(snapshot.subjects ?? []);
         setRooms(roomList ?? []);
-        setEnrollments(enrollmentList ?? []);
+        setEnrollments(snapshot.enrollments ?? []);
       })
       .catch(err => setError(err instanceof Error ? err.message : 'Unable to load scheduler data'))
       .finally(() => setLoading(false));

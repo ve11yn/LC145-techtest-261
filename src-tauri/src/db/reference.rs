@@ -197,4 +197,15 @@ impl Database {
         self.upsert_document("enrollments", &enrollment.id, enrollment)
             .await
     }
+
+    pub async fn get_all_enrollments(&self) -> Result<Vec<Enrollment>, String> {
+        self.db
+            .fluent()
+            .select()
+            .from("enrollments")
+            .obj()
+            .query()
+            .await
+            .map_err(|e| format!("Failed to fetch enrollments: {}", e))
+    }
 }

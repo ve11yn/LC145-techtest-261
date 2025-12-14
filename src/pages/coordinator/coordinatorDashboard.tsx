@@ -60,10 +60,9 @@ export default function CoordinatorDashboard(): ReactElement {
   }
 
   const quickActions = [
-    { label: 'Transaction Detail', path: '/coordinator/transaction-access' },
-    { label: 'View Transactions', path: '/transactions' },
-    { label: 'View Schedules', path: '/coordinator/schedules' },
+    { label: 'View Exams', path: '/coordinator/transaction-access' },
     { label: 'Exam Scheduler', path: '/coordinator/exam-scheduler' },
+    { label: 'Create Exam', path: '/coordinator/exam-creator' },
     { label: 'Subject Management', path: '/subject-management' },
     { label: 'User Management', path: '/user-management' },
     { label: 'Room Management', path: '/room-management' },
@@ -90,7 +89,7 @@ export default function CoordinatorDashboard(): ReactElement {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-lg font-semibold text-white">Upcoming & Unfinished</h2>
-              <p className="text-sm text-white/60">Tap a row to inspect the transaction.</p>
+              <p className="text-sm text-white/60">Tap a row to inspect the exam.</p>
             </div>
             <div className="text-xs text-white/60">Legend: <span className="text-rose-300">Red</span> unfinished, <span className="text-cyan-300">Teal</span> ongoing, <span className="text-emerald-300">Green</span> finished.</div>
           </div>

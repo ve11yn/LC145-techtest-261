@@ -32,7 +32,10 @@ export default function TransactionAccess(): ReactElement {
       .finally(() => setLoading(false));
   }, [session]);
 
-  const featured = useMemo(() => transactions.filter(item => item.status !== 'finished').slice(0, 10), [transactions]);
+  const featured = useMemo(
+    () => transactions.filter(item => item.status !== 'finished').slice(0, 20),
+    [transactions],
+  );
 
   if (initializing || !session || !TRANSACTION_ALLOWED_ROLES.includes(session.user.role)) {
     return <div className="p-8 text-white">Loading...</div>;
@@ -51,13 +54,13 @@ export default function TransactionAccess(): ReactElement {
       <NavigationBar session={session} onProfileClick={() => navigate('/profile')} />
       <main className="mx-auto max-w-5xl px-6 py-10">
         <header className="rounded-3xl border border-white/10 bg-white/5 p-6">
-          <h1 className="text-2xl font-semibold text-white">Transaction Lookup</h1>
-          <p className="mt-2 text-sm text-white/70">Enter a transaction ID to open the detail page instantly.</p>
+          <h1 className="text-2xl font-semibold text-white">View Exams</h1>
+          <p className="mt-2 text-sm text-white/70">Browse all scheduled exams and open their details.</p>
         </header>
 
         <form className="mt-8 space-y-4 rounded-3xl border border-white/10 bg-white/5 p-6" onSubmit={handleSubmit}>
           <div>
-            <label className="text-sm font-semibold text-white">Transaction ID</label>
+            <label className="text-sm font-semibold text-white">Exam ID</label>
             <input
               type="text"
               value={input}
@@ -70,14 +73,14 @@ export default function TransactionAccess(): ReactElement {
             type="submit"
             className="w-full rounded-full bg-brand-indigo px-6 py-2 text-sm font-semibold text-white transition hover:bg-brand-indigo/80"
           >
-            Open Detail
+            Jump to Exam
           </button>
         </form>
 
         <section className="mt-10 rounded-3xl border border-white/10 bg-white/5 p-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-white">Ongoing & Pending Transactions</h2>
-            <p className="text-xs text-white/50">Red = unfinished, Teal = ongoing</p>
+            <h2 className="text-lg font-semibold text-white">Ongoing & Pending Exams</h2>
+            <p className="text-xs text-white/50">Legend: Red = unfinished, Teal = ongoing, Green = finished</p>
           </div>
           {loading && <p className="mt-4 text-white/70">Loading...</p>}
           {error && !loading && <p className="mt-4 text-rose-300">{error}</p>}
@@ -86,7 +89,10 @@ export default function TransactionAccess(): ReactElement {
               <table className="w-full text-left text-sm text-white/80">
                 <thead className="bg-white/5 text-xs uppercase text-white/60">
                   <tr>
-                    <th className="px-4 py-3">Subject</th>
+                    <th className="px-4 py-3">Exam ID</th>
+                    <th className="px-4 py-3">Subject Code</th>
+                    <th className="px-4 py-3">Subject Name</th>
+                    <th className="px-4 py-3">Assigned Classes</th>
                     <th className="px-4 py-3">Room</th>
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">Time</th>
@@ -97,17 +103,23 @@ export default function TransactionAccess(): ReactElement {
                 <tbody>
                   {featured.length === 0 && (
                     <tr>
-                      <td className="px-4 py-6 text-center text-white/60" colSpan={6}>
+                      <td className="px-4 py-6 text-center text-white/60" colSpan={7}>
                         All caught up!
                       </td>
                     </tr>
                   )}
-                  {featured.map(item => (
-                    <tr key={item.transaction_id} className="border-t border-white/5">
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-white">{item.subject_name ?? item.subject_code}</p>
-                        <p className="text-xs text-white/60">{item.subject_code}</p>
-                      </td>
+                  {featured.map((item, index) => {
+                    const displayId = `EX${String(index + 1).padStart(3, '0')}`;
+                    return (
+                      <tr
+                        key={item.transaction_id}
+                        className="cursor-pointer border-t border-white/5 transition hover:bg-white/5"
+                        onClick={() => navigate(`/transactions/${item.transaction_id}`)}
+                      >
+                        <td className="px-4 py-3 text-white/70">{displayId}</td>
+                        <td className="px-4 py-3 text-white/70">{item.subject_code}</td>
+                        <td className="px-4 py-3 font-semibold text-white">{item.subject_name ?? 'Untitled'}</td>
+                        <td className="px-4 py-3 text-white/70">{(item.assigned_classes ?? []).join(', ') || '—'}</td>
                       <td className="px-4 py-3 text-white/70">{item.room_number ?? 'Unassigned'}</td>
                       <td className="px-4 py-3 text-white/70">{item.date}</td>
                       <td className="px-4 py-3 text-white/70">
@@ -118,17 +130,21 @@ export default function TransactionAccess(): ReactElement {
                           {item.status}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/transactions/${item.transaction_id}`)}
-                          className="rounded-full border border-white/20 px-3 py-1 text-xs font-semibold text-white transition hover:bg-white/10"
-                        >
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={event => {
+                              event.stopPropagation();
+                              navigate(`/transactions/${item.transaction_id}`);
+                            }}
+                            className="rounded-full border border-white/20 px-3 py-1 text-xs font-semibold text-white transition hover:bg-white/10"
+                          >
+                            Open Exam
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

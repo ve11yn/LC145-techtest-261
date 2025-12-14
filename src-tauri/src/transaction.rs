@@ -383,7 +383,12 @@ pub async fn filter_exam_transactions(
         .collect();
     let user_map: HashMap<_, _> = users
         .into_iter()
-        .map(|user| (user.id.clone(), user))
+        .map(|mut user| {
+            if user.id.is_empty() {
+                user.id = user.bn_number.clone();
+            }
+            (user.id.clone(), user)
+        })
         .collect();
 
     let rows: Vec<TransactionListItem> = transactions
@@ -404,9 +409,13 @@ pub async fn filter_exam_transactions(
                 time_start: txn.time_start.clone(),
                 time_end: txn.time_end.clone(),
                 proctor_id: txn.proctoring_assistant_id.clone(),
-                proctor_initial: assistant.and_then(|u| u.initial.clone()),
+                proctor_initial: txn
+                    .proctoring_assistant_initial
+                    .clone()
+                    .or_else(|| assistant.and_then(|u| u.initial.clone())),
                 proctor_name: assistant.map(|u| u.name.clone()),
                 status: txn.status.clone(),
+                assigned_classes: Some(txn.assigned_classes.clone()),
             }
         })
         .collect();
@@ -502,13 +511,24 @@ pub async fn create_exam_transaction(
     date: String,
     time_start: String,
     time_end: String,
-    proctoring_assistant_id: String,
+    proctoring_assistant_initial: String,
 ) -> Result<Value, String> {
     let db = DB.lock().await;
     if let Some(ref database) = *db {
         let subject_info = database.get_subject_by_code(&subject_code).await?;
         let room_info = database.get_room_by_id(&room_id).await?;
-        let assistant_info = database.get_user_by_id(&proctoring_assistant_id).await?;
+        let mut assistant_info = database
+            .get_user_by_initial(&proctoring_assistant_initial)
+            .await?
+            .ok_or_else(|| "Assistant not found".to_string())?;
+        if assistant_info.id.is_empty() {
+            assistant_info.id = assistant_info.bn_number.clone();
+        }
+        let assistant_id = assistant_info.id.clone();
+        let assistant_initial = assistant_info
+            .initial
+            .clone()
+            .or_else(|| Some(proctoring_assistant_initial.clone()));
 
         let duration_hours = calculate_duration_hours(&time_start, &time_end);
         let now = Utc::now();
@@ -524,10 +544,9 @@ pub async fn create_exam_transaction(
             date,
             time_start,
             time_end,
-            proctoring_assistant_id: proctoring_assistant_id.clone(),
-            proctoring_assistant_name: assistant_info
-                .as_ref()
-                .map(|assistant| assistant.name.clone()),
+            proctoring_assistant_id: assistant_id.clone(),
+            proctoring_assistant_initial: assistant_initial,
+            proctoring_assistant_name: Some(assistant_info.name.clone()),
             duration_hours,
             status: TransactionStatus::Ongoing,
             case_file_url: None,
@@ -548,7 +567,7 @@ pub async fn create_exam_transaction(
         if let Some(ref cache_obj) = *cache {
             let _ = cache_obj.delete(&CacheKeys::all_exam_transactions()).await;
             let _ = cache_obj
-                .delete(&CacheKeys::proctor_schedule(&proctoring_assistant_id))
+                .delete(&CacheKeys::proctor_schedule(&assistant_id))
                 .await;
         }
 
@@ -627,16 +646,24 @@ pub async fn assign_proctors(
 
     let mut updated = 0usize;
     for assignment in assignments {
-        let assistant = database
+        let mut assistant = database
             .get_user_by_id(&assignment.assistant_id)
             .await?
             .ok_or_else(|| "Assistant not found".to_string())?;
+        if assistant.id.is_empty() {
+            assistant.id = assistant.bn_number.clone();
+        }
 
         let assistant_name = assistant.name.clone();
+        let assistant_initial = assistant
+            .initial
+            .clone()
+            .or(Some(assistant.bn_number.clone()));
         database
             .update_transaction_proctor(
                 &assignment.transaction_id,
                 &assistant.id,
+                assistant_initial.as_deref(),
                 Some(assistant_name.as_str()),
             )
             .await?;

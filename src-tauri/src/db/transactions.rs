@@ -70,6 +70,7 @@ impl Database {
         &self,
         transaction_id: &str,
         assistant_id: &str,
+        assistant_initial: Option<&str>,
         assistant_name: Option<&str>,
     ) -> Result<(), String> {
         self.db
@@ -77,6 +78,7 @@ impl Database {
             .update()
             .fields([
                 "proctoring_assistant_id",
+                "proctoring_assistant_initial",
                 "proctoring_assistant_name",
                 "updated_at",
             ])
@@ -84,6 +86,7 @@ impl Database {
             .document_id(transaction_id)
             .object(&serde_json::json!({
                 "proctoring_assistant_id": assistant_id,
+                "proctoring_assistant_initial": assistant_initial,
                 "proctoring_assistant_name": assistant_name,
                 "updated_at": Utc::now()
             }))

@@ -96,6 +96,7 @@ export interface ExamTransaction {
   time_start: ISOTime;
   time_end: ISOTime;
   proctoring_assistant_id: string;
+  proctoring_assistant_initial?: string | null;
   proctoring_assistant_name?: string | null;
   duration_hours: number;
   status: TransactionStatus;
@@ -200,6 +201,7 @@ export interface TransactionListItem {
   proctor_initial?: string | null;
   proctor_name?: string | null;
   status: TransactionStatus;
+  assigned_classes?: string[];
 }
 
 export interface ReportTransactionRow {

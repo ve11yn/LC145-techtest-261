@@ -28,7 +28,7 @@ type CreateExamPayload = {
   date: string;
   timeStart: string;
   timeEnd: string;
-  proctoringAssistantId: string;
+  proctoringAssistantInitial: string;
 };
 
 type ErrorWithMessage = { message: string };
@@ -187,6 +187,16 @@ export async function fetchEnrollment(): Promise<ApiEnrollment[]> {
   return parseGraphCollection<ApiEnrollment>(raw, ['data', 'getAllEnrollment']);
 }
 
+export interface ClassroomReferencePayload {
+  enrollments: ApiEnrollment[];
+  subjects: ApiSubject[];
+  users: UserPublic[];
+}
+
+export async function getClassroomReferenceData(): Promise<ClassroomReferencePayload> {
+  return call<ClassroomReferencePayload>('get_classroom_reference_data');
+}
+
 type ProctorAssignment = { transactionId: string; assistantId: string };
 
 export async function assignProctors(assignments: ProctorAssignment[]): Promise<{ updated: number }> {
@@ -202,13 +212,19 @@ export async function assignProctors(assignments: ProctorAssignment[]): Promise<
 
 export async function createExamTransaction(payload: CreateExamPayload): Promise<BasicResponse> {
   return call<BasicResponse>('create_exam_transaction', {
+    subject_code: payload.subjectCode,
     subjectCode: payload.subjectCode,
+    room_id: payload.roomId,
     roomId: payload.roomId,
+    assigned_classes: payload.assignedClasses,
     assignedClasses: payload.assignedClasses,
     date: payload.date,
+    time_start: payload.timeStart,
     timeStart: payload.timeStart,
+    time_end: payload.timeEnd,
     timeEnd: payload.timeEnd,
-    proctoringAssistantId: payload.proctoringAssistantId,
+    proctoring_assistant_initial: payload.proctoringAssistantInitial,
+    proctoringAssistantInitial: payload.proctoringAssistantInitial,
   });
 }
 
@@ -218,7 +234,10 @@ export async function getTransactionDetails(
   if (!transactionId) {
     throw new Error('transactionId is required');
   }
-  return call<EnhancedTransactionDetailResponse>('get_transaction_details', { transaction_id: transactionId });
+  return call<EnhancedTransactionDetailResponse>('get_transaction_details', {
+    transaction_id: transactionId,
+    transactionId,
+  });
 }
 
 export async function filterExamTransactions(

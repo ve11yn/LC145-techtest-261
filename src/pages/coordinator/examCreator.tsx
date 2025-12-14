@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import NavigationBar from '../navigations';
 import { useAuth } from '../../context/AuthContext';
 import type { ApiSubject, ApiRoom, ApiEnrollment, UserPublic } from '../../utils/type';
-import { createExamTransaction, fetchEnrollment, fetchRooms, fetchSubjects, getLocalUsers } from '../../api/tauriClient';
+import { createExamTransaction, fetchRooms, getClassroomReferenceData } from '../../api/tauriClient';
 import { hasExamCoordinatorAccess } from '../../utils/permission';
+import { buildClassroomRosters, getRosterKey } from '../../utils/classrooms';
 
 interface FormState {
   subject: string;
@@ -34,6 +35,7 @@ export default function ExamCreator(): ReactElement {
   const [rooms, setRooms] = useState<ApiRoom[]>([]);
   const [enrollments, setEnrollments] = useState<ApiEnrollment[]>([]);
   const [assistants, setAssistants] = useState<UserPublic[]>([]);
+  const [users, setUsers] = useState<UserPublic[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,16 +54,20 @@ export default function ExamCreator(): ReactElement {
       return;
     }
     setLoading(true);
-    Promise.all([fetchSubjects(), fetchRooms(), fetchEnrollment(), getLocalUsers()])
-      .then(([subjectList, roomList, enrollmentList, userList]) => {
-        setSubjects(subjectList ?? []);
+    Promise.all([fetchRooms(), getClassroomReferenceData()])
+      .then(([roomList, snapshot]) => {
+        const allUsers = snapshot.users ?? [];
+        setSubjects(snapshot.subjects ?? []);
         setRooms(roomList ?? []);
-        setEnrollments(enrollmentList ?? []);
-        setAssistants((userList ?? []).filter(user => user.role === 'assistant'));
+        setEnrollments(snapshot.enrollments ?? []);
+        setUsers(allUsers);
+        setAssistants(allUsers.filter(user => user.role === 'assistant'));
       })
       .catch(err => setError(err instanceof Error ? err.message : 'Failed to load reference data'))
       .finally(() => setLoading(false));
   }, [session, hasAccess]);
+
+  const rosterMap = useMemo(() => buildClassroomRosters(enrollments, users), [enrollments, users]);
 
   const classesForSubject = useMemo(() => {
     if (!form.subject) {
@@ -90,7 +96,12 @@ export default function ExamCreator(): ReactElement {
   };
 
   const handleInputChange = (field: keyof Omit<FormState, 'classes'>, value: string) => {
-    setForm(prev => ({ ...prev, [field]: value }));
+    setForm(prev => {
+      if (field === 'subject') {
+        return { ...prev, subject: value, classes: new Set() };
+      }
+      return { ...prev, [field]: value };
+    });
   };
 
   const validateForm = (): string | null => {
@@ -126,7 +137,7 @@ export default function ExamCreator(): ReactElement {
         date: form.date,
         timeStart: form.timeStart,
         timeEnd: form.timeEnd,
-        proctoringAssistantId: form.assistant,
+        proctoringAssistantInitial: form.assistant,
       };
       const response = await createExamTransaction(payload);
       setSuccess(`Transaction created with id ${response.id ?? 'n/a'}.`);
@@ -137,6 +148,22 @@ export default function ExamCreator(): ReactElement {
       setSubmitting(false);
     }
   };
+
+  const selectedClassDetails = useMemo(() => {
+    if (!form.subject || form.classes.size === 0) {
+      return [];
+    }
+    const sorted = Array.from(form.classes).sort();
+    return sorted.map(className => {
+      const roster = rosterMap.get(getRosterKey(form.subject, className));
+      return { className, roster };
+    });
+  }, [form.subject, form.classes, rosterMap]);
+
+  const totalStudents = selectedClassDetails.reduce(
+    (sum, entry) => sum + (entry.roster?.students.length ?? 0),
+    0,
+  );
 
   if (initializing || !session || !hasAccess) {
     return <div className="p-8 text-white">Loading...</div>;
@@ -191,6 +218,62 @@ export default function ExamCreator(): ReactElement {
                   ))}
                 </div>
               </div>
+            )}
+
+            {form.classes.size > 0 && (
+              <section className="rounded-3xl border border-white/10 bg-slate-900/40 p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-semibold text-white">Selected classrooms</h3>
+                    <p className="text-sm text-white/70">
+                      {form.classes.size} class{form.classes.size > 1 ? 'es' : ''} • {totalStudents} students mapped
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 space-y-4">
+                  {selectedClassDetails.map(item => (
+                    <div key={item.className} className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs uppercase tracking-wide text-white/60">Class</p>
+                          <p className="text-lg font-semibold text-white">{item.className}</p>
+                        </div>
+                        <p className="text-sm text-white/70">
+                          {item.roster ? `${item.roster.students.length} students` : 'No roster data'}
+                        </p>
+                      </div>
+                      {item.roster ? (
+                        <div className="mt-3 overflow-x-auto">
+                          <table className="min-w-full text-left text-xs text-white/80">
+                            <thead>
+                              <tr className="text-white/60">
+                                <th className="px-2 py-1 font-semibold">NIM</th>
+                                <th className="px-2 py-1 font-semibold">Name</th>
+                                <th className="px-2 py-1 font-semibold">Major</th>
+                                <th className="px-2 py-1 font-semibold">Batch</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {item.roster.students.map(student => (
+                                <tr key={student.nim} className="border-t border-white/5">
+                                  <td className="px-2 py-1 font-mono text-white">{student.nim}</td>
+                                  <td className="px-2 py-1 text-white">{student.name}</td>
+                                  <td className="px-2 py-1">{student.major}</td>
+                                  <td className="px-2 py-1">Batch {student.batch}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="mt-3 text-xs text-amber-200">
+                          No enrollment data was found for this class and subject.
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
             )}
 
             <div>
@@ -249,11 +332,13 @@ export default function ExamCreator(): ReactElement {
                 className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/50 px-4 py-2 text-sm text-white"
               >
                 <option value="">Select assistant</option>
-                {assistants.map(assistant => (
-                  <option key={assistant.id} value={assistant.id}>
-                    {assistant.name} ({assistant.initial ?? assistant.bn_number})
-                  </option>
-                ))}
+                {assistants
+                  .filter(assistant => Boolean(assistant.initial))
+                  .map(assistant => (
+                    <option key={assistant.initial ?? assistant.bn_number} value={assistant.initial ?? ''}>
+                      {assistant.name} ({assistant.initial})
+                    </option>
+                  ))}
               </select>
             </div>
 

@@ -10,6 +10,7 @@ import TransactionAccess from './pages/coordinator/transactionAccess';
 import ScheduleViewer from './pages/coordinator/scheduleViewer';
 import ExamScheduler from './pages/coordinator/examScheduler';
 import ExamCreator from './pages/coordinator/examCreator';
+import ClassDirectory from './pages/coordinator/classDirectory';
 import SubjectManagement from './pages/coordinator/subjectManagement';
 import UserManagement from './pages/coordinator/userManagement';
 import RoomManagement from './pages/coordinator/roomManagement';
@@ -28,6 +29,7 @@ export default function App() {
       <Route path="/coordinator/schedules" element={<ScheduleViewer />} />
       <Route path="/coordinator/exam-scheduler" element={<ExamScheduler />} />
       <Route path="/coordinator/exam-creator" element={<ExamCreator />} />
+      <Route path="/coordinator/classrooms" element={<ClassDirectory />} />
       <Route path="/subject-management" element={<SubjectManagement />} />
       <Route path="/user-management" element={<UserManagement />} />
       <Route path="/room-management" element={<RoomManagement />} />
