@@ -3,9 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import NavigationBar from '../navigations';
 import { useAuth } from '../../context/AuthContext';
 import type { ApiSubject } from '../../utils/type';
-import { fetchSubjects } from '../../api/tauriClient';
-
-const SUBJECT_ALLOWED_ROLES = ['exam_coordinator', 'subject_development'];
+import { getClassroomReferenceData } from '../../api/tauriClient';
+import { hasExamCoordinatorAccess } from '../../utils/permission';
 
 export default function SubjectManagement(): ReactElement {
   const { session, initializing } = useAuth();
@@ -15,22 +14,22 @@ export default function SubjectManagement(): ReactElement {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!initializing && (!session || !SUBJECT_ALLOWED_ROLES.includes(session.user.role))) {
-      navigate('/', { replace: true });
-    }
-  }, [session, initializing, navigate]);
+  const canView = session && (session.user.role === 'subject_development' || hasExamCoordinatorAccess(session.user));
 
   useEffect(() => {
-    if (!session || !SUBJECT_ALLOWED_ROLES.includes(session.user.role)) {
+    if (!session || !canView) {
       return;
     }
     setLoading(true);
-    fetchSubjects()
-      .then(list => setSubjects(list ?? []))
+    getClassroomReferenceData()
+      .then(snapshot => {
+        const list = (snapshot.subjects ?? []).sort((a, b) => a.subject_code.localeCompare(b.subject_code));
+        setSubjects(list);
+        setError(null);
+      })
       .catch(err => setError(err instanceof Error ? err.message : 'Unable to load subjects'))
       .finally(() => setLoading(false));
-  }, [session]);
+  }, [session, canView]);
 
   const filtered = useMemo(() => {
     if (!search.trim()) {
@@ -40,8 +39,22 @@ export default function SubjectManagement(): ReactElement {
     return subjects.filter(subject => subject.subject_name?.toLowerCase().includes(needle) || subject.subject_code.toLowerCase().includes(needle));
   }, [subjects, search]);
 
-  if (initializing || !session || !SUBJECT_ALLOWED_ROLES.includes(session.user.role)) {
+  if (initializing || !session) {
     return <div className="p-8 text-white">Loading...</div>;
+  }
+
+  if (!canView) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100">
+        <NavigationBar session={session} onProfileClick={() => navigate('/profile')} />
+        <main className="mx-auto max-w-5xl px-6 py-10">
+          <header className="rounded-3xl border border-white/10 bg-white/5 p-6">
+            <h1 className="text-2xl font-semibold text-white">Subject Management</h1>
+            <p className="mt-2 text-sm text-white/70">You do not have permission to view subjects.</p>
+          </header>
+        </main>
+      </div>
+    );
   }
 
   return (

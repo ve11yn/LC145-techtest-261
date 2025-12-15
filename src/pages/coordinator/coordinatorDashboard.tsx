@@ -64,7 +64,8 @@ export default function CoordinatorDashboard(): ReactElement {
     { label: 'Exam Scheduler', path: '/coordinator/exam-scheduler' },
     { label: 'Create Exam', path: '/coordinator/exam-creator' },
     { label: 'Subject Management', path: '/subject-management' },
-    { label: 'User Management', path: '/user-management' },
+    { label: 'Student Management', path: '/student-management' },
+    { label: 'Assistant Management', path: '/assistant-management' },
     { label: 'Room Management', path: '/room-management' },
   ];
 

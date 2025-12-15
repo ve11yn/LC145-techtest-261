@@ -134,9 +134,9 @@ export default function NavigationBar({ session, onProfileClick }: Props) {
       links.push({ to: '/subject-management', label: 'Subject Management' });
     }
     if (coordinatorAccess) {
-      links.push({ to: '/user-management', label: 'User Management' });
+      links.push({ to: '/student-management', label: 'Student Management' });
+      links.push({ to: '/assistant-management', label: 'Assistant Management' });
       links.push({ to: '/room-management', label: 'Room Management' });
-      links.push({ to: '/assistant/role-manager', label: 'Role Management' });
       links.push({ to: '/coordinator/classrooms', label: 'Classrooms' });
     }
     return links;
